@@ -1,47 +1,32 @@
-# Explainable Movie Recommender (NCF + Dark UI)
+# REELIX
 
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Git](https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white)
-![VS Code](https://img.shields.io/badge/VS%20Code-007ACC?style=for-the-badge&logo=visual-studio-code&logoColor=white)
-
-Movie recommendation system built with **PyTorch Neural Collaborative Filtering (NCF)** trained on **MovieLens 10M** in **Google Colab**, featuring **Explainable Recommendations** and a **Dark Web UI** run locally via **VS Code** with instant **"Not Interested / Already Watched"** filtering.
+**REELIX** is a full-stack movie recommendation web application powered by a **PyTorch Neural Collaborative Filtering (NeuMF)** model paired with a **Flask** backend and a responsive dark dashboard frontend. It supports movie-to-movie similarity discovery, 7-category browsing, automatic poster/rating lookup with local caching, and live card replacement when skipping or marking movies as watched.
 
 ---
 
-## Tech Stack & Tools
+## Tech Stack
 
-- **Deep Learning & Training:** Python, PyTorch (`nn.Embedding`, `MLP` / `GMF` / `NeuMF`), Google Colab (GPU)
-- **Data & EDA:** Pandas, NumPy, MovieLens 10M (~10M ratings, ~71.5k users, ~10.6k movies, ~95.5k tags)
-- **Explainability Layer:** Genre preference matching, highly rated similar movies, and similar-taste user signals
-- **Local UI & Runtime:** VS Code, HTML / CSS / JavaScript + lightweight Python backend (Flask)
-- **Version Control:** Git & GitHub
+<p align="left">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch" />
+  <img src="https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white" alt="Flask" />
+  <img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="NumPy" />
+  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5" />
+  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" alt="CSS3" />
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript" />
+  <img src="https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white" alt="Git" />
+  <img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
+</p>
 
 ---
 
 ## Key Features
 
-1. **Neural Collaborative Filtering (NCF):** Learns user–movie interaction patterns from MovieLens 10M in Google Colab without heavy local laptop training.
-2. **Explainable Recommendations:** Displays a clear reason alongside each recommended movie (e.g., preferred genres like *Sci-Fi*, high ratings on similar movies, or similar user taste).
-3. **Interactive Dark UI:** Dark card-based layout with a sidebar for user selection and filters.
-4. **Instant "Not Interested / Already Watched" Action:** Hides the card, adds the movie ID to the session exclusion list, and pulls the next candidate without restarting.
-
----
-
-## Notebook Pipeline
-
-1. Setup, GPU and random seeds
-2. Load MovieLens 10M
-3. EDA (missing values, rating distribution, sparsity)
-4. ID mapping and train / validation / test split
-5. PyTorch `Dataset` and `DataLoader`
-6. NCF model
-7. Training with best-checkpoint saving
-8. Evaluation on test data
-9. Explainable recommendations
+* **Movie-to-Movie Recommendations (`/api/recommend-by-movie`):** Combines normalized `NeuMF` item embeddings with genre overlap and title token signals to recommend closely related titles.
+* **7 Interactive Categories (`/api/category`):** Instant filtering across **Action**, **Comedy**, **Drama**, **Thriller**, **Sci-Fi**, **Animation**, and **Horror**.
+* **Dynamic Feed & Replenishment:** Clicking **Skip** or **Watched** excludes the movie from the current session, removes its card, and fetches a replacement card so the 5-card row stays full.
+* **Metadata & Caching (`/api/poster`):** Fetches poster URLs and rating data on demand and caches results in `backend/posters_cache.json` to avoid repeated external requests.
+* **Live Title Autocomplete (`/api/search`):** Instant search suggestions as you type a movie title.
 
 ---
 
@@ -49,46 +34,73 @@ Movie recommendation system built with **PyTorch Neural Collaborative Filtering 
 
 ```text
 movie-recommender-ncf-ui/
-├── notebooks/
-│   └── train_ncf_movielens_10m.ipynb   # Data loading, EDA, preprocessing, training & evaluation
 ├── backend/
-│   ├── model.py                        # PyTorch NCF model definition
-│   ├── explainability.py               # Generates a reason for each recommendation
-│   └── app.py                          # Local Flask server for recommendations & actions
+│   ├── app.py              # Flask server and REST API endpoints
+│   ├── explainability.py   # Artifact loader, NeuMF similarity & category engine
+│   ├── model.py            # NeuMF PyTorch architecture and device resolver
+│   └── posters_cache.json  # Cached poster URLs and ratings (ignored in git)
 ├── frontend/
-│   ├── index.html                      # Dark UI layout & movie cards
-│   ├── style.css                       # Dark theme styling & card animations
-│   └── app.js                          # "Not Interested / Watched" & live card replacement
-├── weights/                            # Trained model weights (if tracked)
-├── requirements.txt
-└── README.md
+│   ├── index.html          # Main application layout
+│   ├── style.css           # Dark theme and layout styles
+│   └── app.js              # Client state, rendering, search, and actions
+├── notebooks/
+│   └── train_ncf_movielens_10m-v3.ipynb
+├── weights/
+│   ├── ncf_best_sample_100k.pt
+│   └── ncf_bundle_sample_100k_v2.pkl
+└── requirements.txt
 ```
 
 ---
 
-## Workflow & How to Run Locally
+## Quick Start
 
-### 1. Train & Export in Google Colab
-
-1. Open `notebooks/train_ncf_movielens_10m.ipynb` in **Google Colab** and enable GPU acceleration.
-2. Run the notebook on a sample or 1M subset first to verify the pipeline, then train on the full 10M.
-3. Save the model checkpoint and ID mappings, then download them into `weights/`.
-
-### 2. Run the UI Locally in VS Code
-
+### 1. Install Dependencies
 ```bash
-git clone https://github.com/I7xiiq/movie-recommender-ncf-ui.git
-cd movie-recommender-ncf-ui
 pip install -r requirements.txt
+```
+
+### 2. Run the Backend Server
+From the project root:
+```bash
+python backend/app.py
+```
+Or from inside `backend/`:
+```bash
+python app.py
+```
+
+Open **`http://127.0.0.1:5000`** in your browser.
+
+---
+
+## Optional Environment Variables
+
+You can optionally configure external API keys before running `app.py`:
+
+```powershell
+# PowerShell
+$env:OMDB_API_KEY="your_omdb_api_key"
+$env:TMDB_API_KEY="your_tmdb_api_key"
 python backend/app.py
 ```
 
-Open the local URL shown in the terminal to test recommendations, explanation tags and the **Not Interested / Already Watched** buttons.
+---
+
+## API Endpoints
+
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/` | `GET` | Serves the frontend dashboard |
+| `/api/users` | `GET` | Returns bundle metadata, movie count, and available user IDs |
+| `/api/search?q=...` | `GET` | Searches movies by title substring |
+| `/api/recommend-by-movie` | `GET` | Returns similar movies for a given `movie_id` or `title` |
+| `/api/category` | `GET` | Returns movies matching a selected category (`Action`, `Comedy`, etc.) |
+| `/api/recommend` | `GET` | Returns personalized `NeuMF` recommendations for a `user_id` |
+| `/api/poster` | `GET` | Resolves and caches poster URL and rating metadata for a movie |
 
 ---
 
-## Notes
+## Author
 
-- **Local Only:** Runs on your machine with no cloud hosting required.
-- **Large Files:** Keep raw MovieLens files and large checkpoints out of Git, and document the download and reproduction steps.
-- **Posters:** MovieLens 10M does not include movie posters.
+**BY | AHMED MAGD**
