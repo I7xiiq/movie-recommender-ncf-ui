@@ -1,0 +1,8 @@
+@"
+__pycache__/
+*.py[cod]
+backend/posters_cache.json
+.env
+venv/
+.vscode/
+"@ | Set-Content -Path ".gitignore" -Encoding UTF8

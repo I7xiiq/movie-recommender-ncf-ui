@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REELIX — Smart Movie Picks</title>
+  <link rel="stylesheet" href="style.css?v=2" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <span class="brand-dot"></span>
+          <span class="brand-name">REELIX</span>
+        </div>
+
+        <button id="new-session-btn" class="primary-pill-btn" type="button">
+          + New Pick
+        </button>
+
+        <nav class="nav-stack">
+          <button id="quick-picks-btn" class="nav-item active" type="button">
+            Explore Picks
+          </button>
+        </nav>
+
+        <div class="sidebar-section">
+          <div class="sidebar-label">CATEGORIES</div>
+          <div id="category-list" class="category-list"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-label">POPULAR SEEDS</div>
+          <div id="seed-presets" class="preset-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="author-credit">BY | AHMED MAGD</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-pane">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="mode-badge">REELIX</span>
+          <h1 id="active-topic-title" class="topbar-title">Type a movie to start</h1>
+        </div>
+
+        <div class="topbar-right">
+          <button id="reset-excluded-btn" class="ghost-btn" type="button">
+            Reset Excluded (<span id="excluded-count">0</span>)
+          </button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner hidden"></div>
+
+      <div id="feed-stream" class="feed-stream"></div>
+
+      <footer class="composer-wrap">
+        <div id="autocomplete-box" class="autocomplete-box hidden"></div>
+        <form id="movie-form" class="composer-box" autocomplete="off">
+          <input
+            id="movie-input"
+            class="composer-input"
+            type="text"
+            placeholder="Type a movie title (e.g., Fight Club, Toy Story 2, Inception)..."
+          />
+          <button class="send-circle-btn" type="submit" title="Find similar movies" aria-label="Find similar movies">
+            &#9654;
+          </button>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js?v=2"></script>
+</body>
+</html>
