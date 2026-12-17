@@ -1,12 +1,14 @@
 # Explainable Movie Recommender (NCF + Dark UI)
 
-![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Git](https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white)
-![VS Code](https://img.shields.io/badge/VS%20Code-007ACC?style=for-the-badge&logo=visual-studio-code&logoColor=white)
+<p>
+  <img src="assets/icons/python.png" alt="Python" width="36" height="36" />
+  <img src="assets/icons/pytorch.png" alt="PyTorch" width="36" height="36" />
+  <img src="assets/icons/html.png" alt="HTML5" width="36" height="36" />
+  <img src="assets/icons/css.png" alt="CSS3" width="36" height="36" />
+  <img src="assets/icons/js.png" alt="JavaScript" width="36" height="36" />
+  <img src="assets/icons/git.png" alt="Git" width="36" height="36" />
+  <img src="assets/icons/vscode.png" alt="VS Code" width="36" height="36" />
+</p>
 
 Movie recommendation system built with **PyTorch Neural Collaborative Filtering (NCF)** trained on **MovieLens 10M** in **Google Colab**, featuring **Explainable Recommendations** and a **Dark Web UI** run locally via **VS Code** with instant **"Not Interested / Already Watched"** filtering.
 
@@ -34,6 +36,8 @@ Movie recommendation system built with **PyTorch Neural Collaborative Filtering 
 ## Project Structure
 
 movie-recommender-ncf-ui/
+├── assets/
+│   └── icons/                          # Local icon images (python.png, pytorch.png, html.png, css.png, js.png, git.png, vscode.png)
 ├── notebooks/
 │   └── train_ncf_movielens_10m.ipynb   # Data loading, EDA, preprocessing, NCF training & evaluation
 ├── backend/
