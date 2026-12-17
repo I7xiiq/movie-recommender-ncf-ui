@@ -1,13 +1,13 @@
 # Explainable Movie Recommender (NCF + Dark UI)
 
 <p>
-  <img src="assets/icons/python.png" alt="Python" width="36" height="36" />
-  <img src="assets/icons/pytorch.png" alt="PyTorch" width="36" height="36" />
-  <img src="assets/icons/html.png" alt="HTML5" width="36" height="36" />
-  <img src="assets/icons/css.png" alt="CSS3" width="36" height="36" />
-  <img src="assets/icons/js.png" alt="JavaScript" width="36" height="36" />
-  <img src="assets/icons/git.png" alt="Git" width="36" height="36" />
-  <img src="assets/icons/vscode.png" alt="VS Code" width="36" height="36" />
+  <img src="assets/icons/python.png" alt="Python" width="38" height="38" />
+  <img src="assets/icons/pytorch.png" alt="PyTorch" width="38" height="38" />
+  <img src="assets/icons/css3.png" alt="CSS3" width="38" height="38" />
+  <img src="assets/icons/html5.png" alt="HTML5" width="38" height="38" />
+  <img src="assets/icons/javascript.png" alt="JavaScript" width="38" height="38" />
+  <img src="assets/icons/git.png" alt="Git" width="38" height="38" />
+  <img src="assets/icons/vscode.png" alt="VS Code" width="38" height="38" />
 </p>
 
 Movie recommendation system built with **PyTorch Neural Collaborative Filtering (NCF)** trained on **MovieLens 10M** in **Google Colab**, featuring **Explainable Recommendations** and a **Dark Web UI** run locally via **VS Code** with instant **"Not Interested / Already Watched"** filtering.
@@ -37,7 +37,7 @@ Movie recommendation system built with **PyTorch Neural Collaborative Filtering 
 
 movie-recommender-ncf-ui/
 ├── assets/
-│   └── icons/                          # Local icon images (python.png, pytorch.png, html.png, css.png, js.png, git.png, vscode.png)
+│   └── icons/                          # Local icon images (python.png, pytorch.png, css3.png, html5.png, javascript.png, git.png, vscode.png)
 ├── notebooks/
 │   └── train_ncf_movielens_10m.ipynb   # Data loading, EDA, preprocessing, NCF training & evaluation
 ├── backend/
