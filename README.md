@@ -14,11 +14,11 @@ Movie recommendation system built with **PyTorch Neural Collaborative Filtering 
 
 ## Tech Stack & Tools
 
-- **Deep Learning & Training:** Python, PyTorch (`NN.Embedding`, `MLP` / `GMF` / `NeuMF`), Google Colab (GPU)
-- **Data & EDA:** Pandas, NumPy, MovieLens 10M Dataset (~10M ratings, ~71.5k users, ~10.6k movies)
-- **Explainability Layer:** Genre preference matching, high-rated similar movies, and similar-taste user signals
-- **Local UI & Runtime:** VS Code, HTML / CSS / JavaScript + lightweight Python backend (Flask / FastAPI)
-- **Version Control:** Git & GitHub (`https://github.com/I7xiiq/movie-recommender-ncf-ui.git`)
+- **Deep Learning & Training:** Python, PyTorch (`nn.Embedding`, `MLP` / `GMF` / `NeuMF`), Google Colab (GPU)
+- **Data & EDA:** Pandas, NumPy, MovieLens 10M (~10M ratings, ~71.5k users, ~10.6k movies, ~95.5k tags)
+- **Explainability Layer:** Genre preference matching, highly rated similar movies, and similar-taste user signals
+- **Local UI & Runtime:** VS Code, HTML / CSS / JavaScript + lightweight Python backend (Flask)
+- **Version Control:** Git & GitHub
 
 ---
 
@@ -26,48 +26,69 @@ Movie recommendation system built with **PyTorch Neural Collaborative Filtering 
 
 1. **Neural Collaborative Filtering (NCF):** Learns user–movie interaction patterns from MovieLens 10M in Google Colab without heavy local laptop training.
 2. **Explainable Recommendations:** Displays a clear reason alongside each recommended movie (e.g., preferred genres like *Sci-Fi*, high ratings on similar movies, or similar user taste).
-3. **Interactive Dark UI (VS Code):** Dark card-based layout inspired by chat/discovery interfaces, tailored for browsing recommendations cleanly.
-4. **Instant "Not Interested / Already Watched" Action:** Removing or marking a movie as watched immediately hides the card, adds the movie ID to the session exclusion list, and pulls the next candidate without restarting or hitting external hosting.
+3. **Interactive Dark UI:** Dark card-based layout with a sidebar for user selection and filters.
+4. **Instant "Not Interested / Already Watched" Action:** Hides the card, adds the movie ID to the session exclusion list, and pulls the next candidate without restarting.
+
+---
+
+## Notebook Pipeline
+
+1. Setup, GPU and random seeds
+2. Load MovieLens 10M
+3. EDA (missing values, rating distribution, sparsity)
+4. ID mapping and train / validation / test split
+5. PyTorch `Dataset` and `DataLoader`
+6. NCF model
+7. Training with best-checkpoint saving
+8. Evaluation on test data
+9. Explainable recommendations
 
 ---
 
 ## Project Structure
 
+```text
 movie-recommender-ncf-ui/
 ├── notebooks/
-│   └── train_ncf_movielens_10m.ipynb   # Data loading, EDA, preprocessing, NCF training & evaluation
+│   └── train_ncf_movielens_10m.ipynb   # Data loading, EDA, preprocessing, training & evaluation
 ├── backend/
 │   ├── model.py                        # PyTorch NCF model definition
-│   ├── explainability.py               # Generates clear reasons for each recommended movie
-│   └── app.py                          # Local API / server serving recommendations & actions
+│   ├── explainability.py               # Generates a reason for each recommendation
+│   └── app.py                          # Local Flask server for recommendations & actions
 ├── frontend/
 │   ├── index.html                      # Dark UI layout & movie cards
 │   ├── style.css                       # Dark theme styling & card animations
-│   └── app.js                          # Handles "Not Interested / Watched" & live card replacement
-├── weights/                            # Trained model weights / sample artifacts (if tracked)
+│   └── app.js                          # "Not Interested / Watched" & live card replacement
+├── weights/                            # Trained model weights (if tracked)
 ├── requirements.txt
 └── README.md
+```
 
 ---
 
 ## Workflow & How to Run Locally
 
 ### 1. Train & Export in Google Colab
+
 1. Open `notebooks/train_ncf_movielens_10m.ipynb` in **Google Colab** and enable GPU acceleration.
-2. Load **MovieLens 10M**, run EDA and ID mapping / train-test split, and train the PyTorch **NCF** model (start with a sample or 1M subset to verify the pipeline before full 10M training).
-3. Save the trained model checkpoint and mappings, then download them to your local project folder.
+2. Run the notebook on a sample or 1M subset first to verify the pipeline, then train on the full 10M.
+3. Save the model checkpoint and ID mappings, then download them into `weights/`.
 
 ### 2. Run the UI Locally in VS Code
-1. Clone the repository:
-   git clone https://github.com/I7xiiq/movie-recommender-ncf-ui.git
-   cd movie-recommender-ncf-ui
-2. Install dependencies:
-   pip install -r requirements.txt
-3. Start the local server from **VS Code** terminal and open the local URL in your browser to test user recommendations, explanation tags, and the **Not Interested / Already Watched** buttons.
+
+```bash
+git clone https://github.com/I7xiiq/movie-recommender-ncf-ui.git
+cd movie-recommender-ncf-ui
+pip install -r requirements.txt
+python backend/app.py
+```
+
+Open the local URL shown in the terminal to test recommendations, explanation tags and the **Not Interested / Already Watched** buttons.
 
 ---
 
 ## Notes
 
-- **GitHub-Only Setup:** Designed to run locally on your machine from VS Code with no live cloud hosting required.
-- **Large Files:** Raw **MovieLens 10M** files and large checkpoints should be kept out of Git if they exceed GitHub file limits, with dataset download links and reproduction steps documented clearly.
+- **Local Only:** Runs on your machine with no cloud hosting required.
+- **Large Files:** Keep raw MovieLens files and large checkpoints out of Git, and document the download and reproduction steps.
+- **Posters:** MovieLens 10M does not include movie posters.
