@@ -17,6 +17,8 @@ MAIN_CATEGORIES = [
 
 
 def _first_present(d, keys, default=None):
+    if not isinstance(d, dict):
+        return default
     for k in keys:
         if k in d and d[k] is not None:
             return d[k]
@@ -55,21 +57,26 @@ def _normalize_movie_lookup(bundle, movie_id_to_idx):
                 genres = v.get("genres") or []
                 if isinstance(genres, str):
                     genres = [g.strip() for g in genres.split("|") if g.strip()]
-                if rating_val is None and v.get("rating") is not None:
+
+                avg_from_meta = _first_present(v, ["avg_rating", "rating"])
+                if rating_val is None and avg_from_meta is not None:
                     try:
-                        rating_val = round(float(v.get("rating")), 1)
+                        rating_val = round(float(avg_from_meta), 1)
                     except (TypeError, ValueError):
                         rating_val = None
+
                 lookup[mid] = {
                     "title": str(title),
                     "genres": list(genres),
                     "dataset_rating": rating_val,
+                    "rating_count": int(_first_present(v, ["rating_count"], default=0) or 0),
                 }
             else:
                 lookup[mid] = {
                     "title": str(v),
                     "genres": [],
                     "dataset_rating": rating_val,
+                    "rating_count": 0,
                 }
 
     for mid in movie_id_to_idx.keys():
@@ -79,6 +86,7 @@ def _normalize_movie_lookup(bundle, movie_id_to_idx):
                 "title": f"Movie #{mid_int}",
                 "genres": [],
                 "dataset_rating": None,
+                "rating_count": 0,
             }
 
     return lookup
@@ -94,15 +102,39 @@ def _title_tokens(title):
 def _fallback_rating_for_movie(mid, meta):
     if meta.get("dataset_rating") is not None:
         return f"{float(meta['dataset_rating']):.1f}"
-    # Deterministic rating in [6.8, 8.9] derived from movie_id when external IMDb isn't returned
     val = 6.8 + ((abs(int(mid)) * 37) % 22) / 10.0
     return f"{min(9.2, val):.1f}"
 
 
+def _extract_state_dict(ckpt):
+    if isinstance(ckpt, dict) and "model_state_dict" in ckpt and isinstance(ckpt["model_state_dict"], dict):
+        return ckpt["model_state_dict"], ckpt.get("config") or {}
+    if isinstance(ckpt, dict):
+        return ckpt, {}
+    raise ValueError(f"Unsupported checkpoint format: {type(ckpt)}")
+
+
+def _remap_state_dict_if_needed(model, state_dict):
+    model_keys = set(model.state_dict().keys())
+    if "item_gmf_emb.weight" in model_keys and "gmf_item_emb.weight" in state_dict:
+        remapped = {}
+        key_map = {
+            "gmf_user_emb.weight": "user_gmf_emb.weight",
+            "gmf_item_emb.weight": "item_gmf_emb.weight",
+            "mlp_user_emb.weight": "user_mlp_emb.weight",
+            "mlp_item_emb.weight": "item_mlp_emb.weight",
+        }
+        for k, v in state_dict.items():
+            remapped[key_map.get(k, k)] = v
+        return remapped
+    return state_dict
+
+
 def load_recommender_artifacts(weights_dir):
     bundle_candidates = [
-        os.path.join(weights_dir, "ncf_bundle_sample_100k_v2.pkl"),
+        os.path.join(weights_dir, "ncf_bundle_ml32m_v2.pkl"),
         os.path.join(weights_dir, "ncf_bundle_full_10m_v2.pkl"),
+        os.path.join(weights_dir, "ncf_bundle_sample_100k_v2.pkl"),
     ]
     bundle_path = next((p for p in bundle_candidates if os.path.exists(p)), None)
     if bundle_path is None:
@@ -112,34 +144,45 @@ def load_recommender_artifacts(weights_dir):
         bundle = pickle.load(f)
 
     ckpt_candidates = [
-        os.path.join(weights_dir, "ncf_best_sample_100k.pt"),
+        os.path.join(weights_dir, "ncf_best_ml32m.pt"),
         os.path.join(weights_dir, "ncf_best_full_10m.pt"),
+        os.path.join(weights_dir, "ncf_best_sample_100k.pt"),
     ]
     ckpt_path = next((p for p in ckpt_candidates if os.path.exists(p)), None)
     if ckpt_path is None:
         raise FileNotFoundError(f"No model checkpoint (.pt) found in {weights_dir}")
 
     device = resolve_device()
-    state_dict = torch.load(ckpt_path, map_location=device)
+    raw_ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    state_dict, ckpt_cfg = _extract_state_dict(raw_ckpt)
+    bundle_cfg = _first_present(bundle, ["model_config", "config"], default={}) or {}
+    merged_cfg = {**ckpt_cfg, **bundle_cfg}
 
     num_users = _first_present(bundle, ["num_users", "n_users"])
     if num_users is None:
         u_map = _first_present(bundle, ["user_id_to_idx", "user2idx", "uid_to_idx"], default={})
-        num_users = len(u_map) if u_map else state_dict["user_gmf_emb.weight"].shape[0]
+        if u_map:
+            num_users = len(u_map)
+        else:
+            u_w = _first_present(state_dict, ["user_gmf_emb.weight", "gmf_user_emb.weight"])
+            num_users = u_w.shape[0]
 
     num_movies = _first_present(bundle, ["num_movies", "num_items", "n_movies", "n_items"])
     if num_movies is None:
         m_map = _first_present(bundle, ["movie_id_to_idx", "item_id_to_idx", "movie2idx", "item2idx"], default={})
-        num_movies = len(m_map) if m_map else state_dict["item_gmf_emb.weight"].shape[0]
+        if m_map:
+            num_movies = len(m_map)
+        else:
+            m_w = _first_present(state_dict, ["item_gmf_emb.weight", "gmf_item_emb.weight"])
+            num_movies = m_w.shape[0]
 
-    inferred_mf_dim = _first_present(bundle, ["mf_dim", "latent_dim", "mf_size"])
-    if inferred_mf_dim is None and "item_gmf_emb.weight" in state_dict:
-        inferred_mf_dim = state_dict["item_gmf_emb.weight"].shape[1]
+    inferred_mf_dim = _first_present(merged_cfg, ["mf_dim", "gmf_dim", "latent_dim", "mf_size"])
     if inferred_mf_dim is None:
-        inferred_mf_dim = 32
+        m_w = _first_present(state_dict, ["item_gmf_emb.weight", "gmf_item_emb.weight"])
+        inferred_mf_dim = m_w.shape[1] if m_w is not None else 32
 
-    inferred_mlp_dims = _first_present(bundle, ["mlp_dims", "layers"], default=(64, 32, 16))
-    inferred_dropout = _first_present(bundle, ["dropout"], default=0.2)
+    inferred_mlp_dims = _first_present(merged_cfg, ["mlp_dims", "mlp_layers", "layers"], default=(64, 32, 16))
+    inferred_dropout = _first_present(merged_cfg, ["dropout"], default=0.2)
 
     model = NeuMF(
         num_users=int(num_users),
@@ -149,15 +192,28 @@ def load_recommender_artifacts(weights_dir):
         dropout=float(inferred_dropout),
     ).to(device)
 
-    model.load_state_dict(state_dict)
+    remapped_state = _remap_state_dict_if_needed(model, state_dict)
+    missing, unexpected = model.load_state_dict(remapped_state, strict=False)
+    if missing or unexpected:
+        print(f"[REELIX] Checkpoint load info -> missing: {len(missing)}, unexpected: {len(unexpected)}")
     model.eval()
 
-    with torch.no_grad():
-        gmf_item = model.item_gmf_emb.weight.detach().cpu().numpy()
-        mlp_item = model.item_mlp_emb.weight.detach().cpu().numpy()
-        item_embeddings = np.concatenate([gmf_item, mlp_item], axis=1).astype(np.float32)
-        norms = np.linalg.norm(item_embeddings, axis=1, keepdims=True) + 1e-12
-        item_embeddings_norm = item_embeddings / norms
+    bundle_emb = bundle.get("item_embeddings")
+    if bundle_emb is not None and np.asarray(bundle_emb).shape[0] == int(num_movies):
+        item_embeddings = np.asarray(bundle_emb, dtype=np.float32)
+    else:
+        with torch.no_grad():
+            gmf_layer = getattr(model, "item_gmf_emb", None) or getattr(model, "gmf_item_emb", None)
+            mlp_layer = getattr(model, "item_mlp_emb", None) or getattr(model, "mlp_item_emb", None)
+            if gmf_layer is not None and mlp_layer is not None:
+                gmf_item = gmf_layer.weight.detach().cpu().numpy()
+                mlp_item = mlp_layer.weight.detach().cpu().numpy()
+                item_embeddings = np.concatenate([gmf_item, mlp_item], axis=1).astype(np.float32)
+            else:
+                item_embeddings = np.zeros((int(num_movies), 64), dtype=np.float32)
+
+    norms = np.linalg.norm(item_embeddings, axis=1, keepdims=True) + 1e-12
+    item_embeddings_norm = item_embeddings / norms
 
     return model, bundle, item_embeddings_norm, device, bundle_path
 
@@ -231,14 +287,14 @@ class ExplainableRecommender:
             genres = [str(g) for g in (meta.get("genres") or [])]
             lower_genres = {g.lower() for g in genres}
             if target_lower in lower_genres:
-                item_idx = self.movie_id_to_idx[mid_int]
-                norm_val = float(np.linalg.norm(self.item_embeddings_norm[item_idx]))
-                matching_items.append((norm_val, mid_int, meta, genres))
+                rating_val = meta.get("dataset_rating")
+                count_val = meta.get("rating_count", 0)
+                matching_items.append((float(rating_val or 0.0), int(count_val), mid_int, meta, genres))
 
-        matching_items.sort(key=lambda x: x[0], reverse=True)
+        matching_items.sort(key=lambda x: (x[0], x[1]), reverse=True)
 
         results = []
-        for _, mid, meta, genres in matching_items[:top_k]:
+        for _, _, mid, meta, genres in matching_items[:top_k]:
             title = meta.get("title", f"Movie #{mid}")
             results.append({
                 "movie_id": mid,
@@ -269,11 +325,15 @@ class ExplainableRecommender:
             return []
 
         cand_indices = [self.movie_id_to_idx[mid] for mid in candidate_movie_ids]
-        user_tensor = torch.full((len(cand_indices),), user_idx, dtype=torch.long, device=self.device)
-        item_tensor = torch.tensor(cand_indices, dtype=torch.long, device=self.device)
-
+        chunk_size = 65536
+        scores_parts = []
         with torch.no_grad():
-            scores = self.model(user_tensor, item_tensor).detach().cpu().numpy()
+            for start in range(0, len(cand_indices), chunk_size):
+                chunk = cand_indices[start : start + chunk_size]
+                user_tensor = torch.full((len(chunk),), user_idx, dtype=torch.long, device=self.device)
+                item_tensor = torch.tensor(chunk, dtype=torch.long, device=self.device)
+                scores_parts.append(self.model(user_tensor, item_tensor).detach().cpu().numpy())
+        scores = np.concatenate(scores_parts, axis=0)
 
         top_order = np.argsort(-scores)[:top_k]
         liked_indices = [self.movie_id_to_idx[mid] for mid in liked[:20]]
@@ -362,16 +422,17 @@ class ExplainableRecommender:
                 genre_sim = 0.65 * jaccard + 0.35 * coverage
 
                 if overlap == 0:
-                    genre_sim *= 0.15
+                    genre_sim *= 0.25
                 elif is_family_or_anim and ("Animation" in seed_genres and "Animation" in cand_genres):
-                    genre_sim = min(1.0, genre_sim + 0.25)
+                    genre_sim = min(1.0, genre_sim + 0.15)
             else:
                 genre_sim = 0.0
 
             cand_tokens = _title_tokens(cand_title)
-            title_bonus = 0.15 if (seed_tokens & cand_tokens) else 0.0
+            title_bonus = 0.05 if (seed_tokens & cand_tokens) else 0.0
 
-            blended_sim = 0.22 * emb_sim + 0.78 * genre_sim + title_bonus
+            # Embedding similarity now leads over genre overlap
+            blended_sim = 0.70 * emb_sim + 0.30 * genre_sim + title_bonus
             scored_candidates.append((blended_sim, emb_sim, cand_mid, cand_meta, list(cand_genres)))
 
         scored_candidates.sort(key=lambda x: x[0], reverse=True)
