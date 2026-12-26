@@ -4,3 +4,5 @@ backend/posters_cache.json
 .env
 venv/
 .vscode/
+posters_cache.backup.json
+backend/posters_cache.backup.json

@@ -1,0 +1,46 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REELIX — Duo Match</title>
+  <link rel="stylesheet" href="style.css?v=4" />
+</head>
+<body>
+  <main class="duo-page">
+    <header class="duo-header">
+      <div>
+        <h1 class="duo-title">DUO <span>MATCH</span></h1>
+        <p class="duo-sub">Pick two different movies and REELIX finds the best middle ground for both of you.</p>
+      </div>
+      <a href="index.html" class="ghost-btn" style="text-decoration:none;">Back to REELIX</a>
+    </header>
+
+    <div id="duoError" class="duo-error"></div>
+
+    <section class="duo-picker-grid">
+      <div class="duo-box">
+        <label class="duo-label" for="movieAInput">Person 1 Pick</label>
+        <input id="movieAInput" class="duo-input" type="text" placeholder="Search first movie (e.g., Inception)..." autocomplete="off" />
+        <div id="movieASuggestions" class="duo-suggestions"></div>
+        <div id="movieASelected" class="duo-selected">No movie selected</div>
+      </div>
+
+      <div class="duo-box">
+        <label class="duo-label" for="movieBInput">Person 2 Pick</label>
+        <input id="movieBInput" class="duo-input" type="text" placeholder="Search second movie (e.g., Toy Story)..." autocomplete="off" />
+        <div id="movieBSuggestions" class="duo-suggestions"></div>
+        <div id="movieBSelected" class="duo-selected">No movie selected</div>
+      </div>
+    </section>
+
+    <div class="duo-actions">
+      <button id="findDuoBtn" class="duo-btn" disabled>Find Movies for Both</button>
+    </div>
+
+    <section id="duoResults" class="duo-results"></section>
+  </main>
+
+  <script src="duo.js?v=4"></script>
+</body>
+</html>
