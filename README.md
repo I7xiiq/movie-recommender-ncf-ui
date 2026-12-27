@@ -1,151 +1,178 @@
+<div align="center">
+
 # REELIX
 
-**REELIX** is a full-stack movie recommendation web application powered by a **PyTorch Neural Collaborative Filtering (NeuMF)** model trained on **MovieLens 32M**, a **Flask** backend, and a responsive dark dashboard frontend optimized for both desktop and mobile devices. It supports movie-to-movie similarity discovery, 7-category browsing, automatic poster/IMDb rating lookup with local caching, and live card replacement when skipping or marking movies as watched.
+**Neural Movie Recommendation Engine — Built for Solo Discovery & Duo Match**
 
-<!-- Add a screenshot: save it as docs/screenshot.png, then uncomment the next line -->
-<!-- ![REELIX Dashboard](docs/screenshot.png) -->
+A full-stack movie recommender powered by Neural Collaborative Filtering (**NeuMF**), trained on **MovieLens 32M**, featuring explainable recommendations, two-person taste blending, and a live poster/rating resolution pipeline.
 
----
+![Python](https://img.shields.io/badge/Python-3.10+-111111?style=flat-square&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-NeuMF-111111?style=flat-square&logo=pytorch&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-REST%20API-111111?style=flat-square&logo=flask&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-111111?style=flat-square&logo=javascript&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-111111?style=flat-square&logo=docker&logoColor=white)
 
-## Tech Stack
+[Features](#features) &bull; [Architecture](#architecture) &bull; [Quick Start](#quick-start) &bull; [API Reference](#api-reference) &bull; [Docker](#docker) &bull; [Author](#author)
 
-<p align="left">
-  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
-  <img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white" alt="PyTorch" />
-  <img src="https://img.shields.io/badge/Flask-000000?style=for-the-badge&logo=flask&logoColor=white" alt="Flask" />
-  <img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="NumPy" />
-  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5" />
-  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" alt="CSS3" />
-  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript" />
-  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
-  <img src="https://img.shields.io/badge/Git_LFS-F05032?style=for-the-badge&logo=git&logoColor=white" alt="Git LFS" />
-  <img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
-</p>
+</div>
 
 ---
 
-## Key Features
+<!-- Add screenshots to docs/ and uncomment:
+![Login](docs/login.png)
+![Dashboard](docs/dashboard.png)
+![Duo Match](docs/duo.png)
+-->
 
-- **Movie-to-Movie Recommendations (`/api/recommend-by-movie`):** Combines normalized `NeuMF` item embeddings with genre overlap and title token signals to recommend closely related titles.
-- **Explainable Results:** Each recommendation includes a clear reason, such as similarity to a movie you rated high or a matching preferred genre.
-- **7 Interactive Categories (`/api/category`):** Instant filtering across **Action**, **Comedy**, **Drama**, **Thriller**, **Sci-Fi**, **Animation**, and **Horror**.
-- **Dynamic Feed & Replenishment:** Clicking **Skip** or **Watched** excludes the movie from the current session, removes its card, and fetches a replacement so the 5-card row stays full.
-- **Smart Ratings & Poster Caching (`/api/poster`):** Fetches poster URLs and IMDb ratings on demand and caches them in `backend/posters_cache.json`. Automatically distinguishes **IMDb (`X/10`)** ratings from **MovieLens (`ML X/5`)** fallbacks.
-- **Live Title Autocomplete (`/api/search`):** Instant search suggestions as you type a movie title.
-- **Mobile-Responsive Dark UI:** Adaptive layout featuring horizontal swipeable category/preset bars and responsive card grids across desktop, tablet, and mobile screens.
+## Features
+
+| Feature | Description |
+| :--- | :--- |
+| **Movie-to-Movie Recommendations** | Ranks similar titles using L2-normalized NeuMF item embeddings blended with genre overlap and title token signals. |
+| **Duo Match (2 Movies)** | Accepts one pick from each of two viewers, blends both vectors, and returns the closest middle-ground films with per-movie match percentages and live poster previews. |
+| **Explainable Picks** | Every recommendation includes a clear reason, shared genre context, or cosine similarity score. |
+| **Category Explorer** | Curated top picks across Action, Comedy, Drama, Thriller, Sci-Fi, Animation, and Horror. |
+| **Live Interactive Feed** | Mark any title as **Skip** or **Watched** to exclude it and automatically slide in a fresh replacement. |
+| **Instant Autocomplete** | Real-time title search with genre hints while typing. |
+| **Verified Poster & Rating Pipeline** | Resolves posters and ratings on demand via TMDB, OMDb, and IMDb with ID-first lookup, strict Jaccard title matching (`>= 0.75`), release-year validation (`±1 year`), and local JSON caching (`posters_cache_v2.json`). |
+| **Authenticated Entry** | Responsive 3D poster-wall login interface backed by signed `HttpOnly` Flask sessions, CSRF tokens, IP rate limiting, and client/server password strength enforcement (Sandbox Mode enabled by default). |
 
 ---
 
-## How It Works
+## Architecture
 
-1. **Training (Google Colab):** The notebook trains a NeuMF model (GMF + MLP) on **MovieLens 32M** with a per-user chronological train / validation / test split, then exports the best checkpoint and a bundle with ID mappings, movie metadata, and each user's seen movies.
-2. **Serving (Flask):** `explainability.py` loads the bundle, computes item similarity from the learned embeddings, and ranks candidates for a user, a movie, or a category.
-3. **UI:** The frontend calls the REST API, renders movie cards with clear rating sources, and maintains a per-session exclusion list for skipped and watched movies.
+```mermaid
+flowchart LR
+    A[MovieLens 32M] --> B[NeuMF Training<br/>Google Colab]
+    B --> C[Model Weights + Metadata Bundle]
+    C --> D[Flask Backend API]
+    D --> E[Web Interface<br/>Explore / Duo Match / Login]
+    F[TMDB / OMDb / IMDb] --> D
+    D --> G[Local Cache<br/>posters_cache_v2.json]
+```
 
-> **Note:** The trained model weights (`weights/ncf_best_ml32m.pt` and `weights/ncf_bundle_ml32m_v2.pkl`) are tracked using **Git LFS**. Make sure Git LFS is installed before cloning.
+**NeuMF** combines two complementary neural branches:
+- **GMF (Generalized Matrix Factorization):** Element-wise product of user and item embeddings to capture linear latent interactions.
+- **MLP (Multi-Layer Perceptron):** Deep non-linear layers over a parallel set of user and item embeddings.
+
+For **Similar Movies** and **Duo Match**, REELIX operates directly on the concatenated, normalized item embeddings, computing cosine similarity and vector blending in real time.
+
+---
+
+## Quick Start
+
+**Prerequisites:** Python 3.10+ and [Git LFS](https://git-lfs.com/).
+
+```bash
+git lfs install
+git clone [https://github.com/I7xiiq/movie-recommender-ncf-ui.git](https://github.com/I7xiiq/movie-recommender-ncf-ui.git)
+cd movie-recommender-ncf-ui
+pip install -r requirements.txt requests
+python backend/app.py
+```
+
+Open `http://127.0.0.1:5000` in your browser.
+
+- **Sandbox Login:** Any username is accepted along with a password of at least **Fair** strength (e.g., 6+ characters including a number, uppercase letter, or symbol).
+- **Note on GitHub ZIP downloads:** Downloading the repository as a ZIP file may leave Git LFS pointer files in `weights/` instead of the actual model weights. Clone with `git lfs install` as shown above.
+
+---
+
+## Configuration
+
+All environment variables are optional.
+
+| Variable | Purpose |
+| :--- | :--- |
+| `TMDB_API_KEY` | Enables TMDB poster lookup (ID-based and title search) and `prefetch_posters.py`. |
+| `OMDB_API_KEY` | Enables OMDb poster lookup and live IMDb ratings. |
+| `REELIX_SECRET_KEY` | Persistent Flask session signing key across server restarts. |
+| `REELIX_HTTPS` | Set to `1` to enforce `Secure` flag on session cookies over HTTPS. |
+
+```powershell
+# PowerShell example
+$env:TMDB_API_KEY="your_tmdb_key"
+$env:OMDB_API_KEY="your_omdb_key"
+$env:REELIX_SECRET_KEY="your_strong_secret"
+python backend/app.py
+```
+
+Without API keys, REELIX falls back to IMDb's suggestion endpoint for posters and displays MovieLens dataset averages scaled to `/10`.
+
+---
+
+## Docker
+
+```bash
+docker build -t reelix .
+docker run -p 10000:10000 -e REELIX_SECRET_KEY="change_me" reelix
+```
+
+Then open `http://127.0.0.1:10000`.
+
+---
+
+## API Reference
+
+| Endpoint | Method | Description |
+| :--- | :---: | :--- |
+| `/api/csrf-token` | `GET` | Issues a session-bound CSRF token for authentication. |
+| `/api/login` | `POST` | Validates CSRF token, rate limit, and credentials; starts session. |
+| `/api/logout` | `POST` | Clears the active user session. |
+| `/api/users` | `GET` | Returns sample dataset user IDs and catalog statistics. |
+| `/api/search?q=` | `GET` | Searches movies by title. |
+| `/api/recommend?user_id=` | `GET` | Generates NeuMF recommendations for a dataset user. |
+| `/api/recommend-by-movie?movie_id=` | `GET` | Returns similar movies for a given `movie_id` or `title`. |
+| `/api/recommend-duo?movie_a=&movie_b=` | `GET` | Returns blended recommendations for two selected movies. |
+| `/api/category?category=` | `GET` | Returns top movies for a specific genre category. |
+| `/api/poster?movie_id=&title=` | `GET` | Resolves and caches poster URL and rating metadata. |
 
 ---
 
 ## Project Structure
 
 ```text
-movie-recommender-ncf-ui/
 ├── backend/
-│   ├── app.py              # Flask server and REST API endpoints
-│   ├── explainability.py   # Artifact loader, NeuMF similarity & category engine
-│   ├── model.py            # NeuMF PyTorch architecture and device resolver
-│   ├── prefetch_posters.py # Helper script to pre-populate poster cache
-│   └── posters_cache.json  # Cached poster URLs and ratings
+│   ├── app.py                # Flask server, auth, REST API, poster pipeline
+│   ├── explainability.py     # NeuMF inference, similarity & Duo Match engine
+│   ├── model.py              # PyTorch NeuMF architecture
+│   └── prefetch_posters.py   # Batch TMDB poster cache builder
 ├── frontend/
-│   ├── index.html          # Main application layout
-│   ├── style.css           # Responsive dark lime-accent theme
-│   └── app.js              # Client state, rendering, search, ratings & actions
-├── notebooks/
-│   └── train_ncf_movielens_32m_colab (1).ipynb
-├── weights/
-│   ├── ncf_best_ml32m.pt
-│   └── ncf_bundle_ml32m_v2.pkl
-├── Dockerfile              # Container setup for Hugging Face Spaces / Render
-├── .gitattributes          # Git LFS tracking rules
+│   ├── login.html / .css / .js   # 3D poster-wall login UI
+│   ├── index.html / app.js / style.css
+│   └── duo.html / duo.js         # Duo Match interface
+├── notebooks/                # Google Colab training notebook (MovieLens 32M)
+├── weights/                  # Trained model checkpoint & bundle (Git LFS)
+├── w2/                       # Lightweight 100k sample artifacts
+├── Dockerfile
 └── requirements.txt
 ```
 
----
-
-## Quick Start
-
-### 1. Clone with Git LFS & Install Dependencies
-```bash
-git lfs install
-git clone [https://github.com/I7xiiq/movie-recommender-ncf-ui.git](https://github.com/I7xiiq/movie-recommender-ncf-ui.git)
-cd movie-recommender-ncf-ui
-pip install -r requirements.txt
-```
-
-### 2. Run the Backend Server
-From the project root:
-```bash
-python backend/app.py
-```
-Open **`http://127.0.0.1:5000`** in your browser.
-
-### 3. Retrain the Model (optional)
-Open `notebooks/train_ncf_movielens_32m_colab (1).ipynb` in **Google Colab** with a GPU, run all cells, and place the generated `.pt` and `.pkl` files inside `weights/`.
+To retrain the model, run the notebook in `notebooks/` on Google Colab with GPU enabled, then place the exported `.pt` and `.pkl` files inside `weights/`.
 
 ---
 
-## Optional Environment Variables
+## Security & Limitations
 
-IMDb ratings and posters require an API key. Without one, cards still display MovieLens ratings (`ML X/5`). Set one or both before running `app.py`:
-
-```powershell
-# PowerShell
-$env:OMDB_API_KEY="your_omdb_api_key"
-$env:TMDB_API_KEY="your_tmdb_api_key"
-python backend/app.py
-```
+- `DEMO_AUTH_MODE = True` is enabled by default for evaluation; set it to `False` in `backend/app.py` to enforce hashed credential verification against `USERS_DB`.
+- Recommendation API endpoints are publicly accessible without requiring an active login session.
+- Running `python backend/app.py` directly starts Flask in debug mode — use a production WSGI server (e.g., Gunicorn) for public deployment.
+- Titles without a strict title/year match intentionally render a placeholder rather than displaying an incorrect poster.
 
 ---
 
-## Deployment & Public Sharing
+## Credits
 
-Because **REELIX** runs a live PyTorch model and Flask backend, it cannot be hosted directly on static **GitHub Pages**. You can run or share it using:
-
-### Option A: Docker (Hugging Face Spaces / Render / Local)
-```bash
-docker build -t reelix .
-docker run -p 5000:5000 -e OMDB_API_KEY="your_omdb_api_key" reelix
-```
-
-### Option B: Temporary Public Link (Cloudflare Tunnel)
-With `backend/app.py` running on port `5000`:
-```powershell
-cloudflared tunnel --url [http://127.0.0.1:5000](http://127.0.0.1:5000) --protocol http2
-```
+- **Dataset:** [MovieLens 32M](https://grouplens.org/datasets/movielens/) by GroupLens Research.
+- **Metadata:** This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ---
 
-## API Endpoints
-
-| Endpoint | Method | Description |
-| :--- | :--- | :--- |
-| `/` | `GET` | Serves the frontend dashboard |
-| `/api/users` | `GET` | Returns bundle metadata, movie count, and available user IDs |
-| `/api/search?q=...` | `GET` | Searches movies by title substring |
-| `/api/recommend-by-movie` | `GET` | Returns similar movies for a given `movie_id` or `title` |
-| `/api/category` | `GET` | Returns movies matching a selected category (`Action`, `Comedy`, etc.) |
-| `/api/recommend` | `GET` | Returns personalized `NeuMF` recommendations for a `user_id` |
-| `/api/poster` | `GET` | Resolves and caches poster URL and IMDb rating metadata for a movie |
-
----
-
-## Data & Credits
-
-- Dataset: [MovieLens 32M](https://grouplens.org/datasets/movielens/32m/) by GroupLens. Raw dataset files are not included in this repository.
-- Poster and rating data may come from OMDb or TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.
-
----
+<div align="center">
 
 ## Author
 
-**BY | AHMED MAGD**
+**Ahmed Magd**  
+[GitHub (@I7xiiq)](https://github.com/I7xiiq)
+
+</div>
