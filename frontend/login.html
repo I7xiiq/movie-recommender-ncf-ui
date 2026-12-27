@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REELIX — AI Movie Recommender</title>
+  <link rel="stylesheet" href="login.css?v=3" />
+</head>
+<body>
+  <!-- Animated 3D Poster Wall Background -->
+  <div class="poster-wall-wrap" aria-hidden="true">
+    <div class="poster-wall" id="poster-wall">
+      <div class="poster-col col-up" id="col-1"></div>
+      <div class="poster-col col-down" id="col-2"></div>
+      <div class="poster-col col-up" id="col-3"></div>
+      <div class="poster-col col-down" id="col-4"></div>
+    </div>
+    <div class="wall-vignette"></div>
+  </div>
+
+  <!-- Minimal Top Bar -->
+  <header class="top-nav">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-text">REELIX</span>
+      <span class="brand-sub">AI Movie Discovery</span>
+    </div>
+    <div class="sandbox-pill">
+      <span class="pulse"></span>
+      Sandbox Active
+    </div>
+  </header>
+
+  <!-- Centered Spotlight Glass Card -->
+  <main class="stage">
+    <div class="card-spotlight" id="card-spotlight">
+      <section class="auth-card" id="auth-card">
+        <div class="card-header">
+          <div class="kicker">SMART MOVIE RECOMMENDER</div>
+          <h1>Find your next <span>favorite film.</span></h1>
+          <p>
+            Search any movie for AI-matched picks, explore genres, or blend two tastes with <strong>Duo Match</strong>.
+          </p>
+
+          <div class="feature-pills">
+            <span class="f-pill">
+              <span class="f-dot"></span>Similar Picks
+            </span>
+            <span class="f-pill">
+              <span class="f-dot"></span>Duo Match
+            </span>
+            <span class="f-pill">
+              <span class="f-dot"></span>32M+ Ratings
+            </span>
+          </div>
+        </div>
+
+        <div id="login-alert" class="login-alert hidden"></div>
+
+        <form id="login-form" novalidate autocomplete="off">
+          <div class="float-field">
+            <input id="username-input" type="text" placeholder=" " required />
+            <label for="username-input">Username or Email</label>
+          </div>
+
+          <div class="float-field">
+            <input id="password-input" type="password" placeholder=" " required />
+            <label for="password-input">Password</label>
+            <button id="toggle-pass-btn" type="button" class="icon-btn" aria-label="Toggle password">
+              <svg id="eye-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+            </button>
+          </div>
+
+          <div class="strength-wrap hidden" id="strength-wrap">
+            <div class="strength-bars">
+              <span class="s-bar"></span>
+              <span class="s-bar"></span>
+              <span class="s-bar"></span>
+              <span class="s-bar"></span>
+            </div>
+            <span id="strength-text" class="strength-text"></span>
+          </div>
+
+          <button id="submit-btn" class="cta-btn" type="submit">
+            <span class="btn-text">Start Exploring Movies</span>
+            <svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </button>
+
+          <p class="sandbox-hint">Demo mode: enter any username &amp; password to jump right in.</p>
+        </form>
+
+        <div class="card-footer">
+          <span class="shield-chip">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            CSRF &bull; Rate-Limited &bull; HttpOnly
+          </span>
+          <span class="author-tag">BY AHMED MAGD</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="login.js?v=2"></script>
+</body>
+</html>

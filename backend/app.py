@@ -1,23 +1,59 @@
 import json
 import os
 import re
+import secrets
+import time
+from collections import defaultdict
 import requests
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, session, redirect
+from werkzeug.security import check_password_hash, generate_password_hash
 from explainability import ExplainableRecommender, load_recommender_artifacts
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 WEIGHTS_DIR = os.path.join(BASE_DIR, "weights")
-CACHE_PATH = os.path.join(BASE_DIR, "backend", "posters_cache.json")
+CACHE_PATH = os.path.join(BASE_DIR, "backend", "posters_cache_v2.json")
 
 TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "").strip()
 OMDB_API_KEY = os.environ.get("OMDB_API_KEY", "").strip()
 TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w342"
 
 app = Flask(__name__, static_folder=FRONTEND_DIR, static_url_path="")
+app.secret_key = os.environ.get("REELIX_SECRET_KEY") or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("REELIX_HTTPS", "0") == "1",
+)
+
+DEMO_AUTH_MODE = True
+USERS_DB = {
+    "ahmed": generate_password_hash("Reelix@2026"),
+}
+LOGIN_ATTEMPTS = defaultdict(list)
 
 model, bundle, item_embeddings_norm, device, bundle_path = load_recommender_artifacts(WEIGHTS_DIR)
 recommender = ExplainableRecommender(model, bundle, item_embeddings_norm, device)
+
+
+def is_rate_limited(ip_addr, limit=10, window_sec=60):
+    now = time.time()
+    recent = [t for t in LOGIN_ATTEMPTS[ip_addr] if now - t < window_sec]
+    LOGIN_ATTEMPTS[ip_addr] = recent
+    return len(recent) >= limit
+
+
+def password_strength_score(pw):
+    score = 0
+    if len(pw) >= 6:
+        score += 1
+    if re.search(r"[A-Z]", pw) and re.search(r"[a-z]", pw):
+        score += 1
+    if re.search(r"\d", pw):
+        score += 1
+    if re.search(r"[^A-Za-z0-9]", pw):
+        score += 1
+    return score
 
 
 def load_cache():
@@ -116,24 +152,27 @@ def fetch_from_omdb(clean_title, year, api_key, imdb_id=None):
 
 
 def fetch_from_imdb_auto(clean_title, year, imdb_id=None):
-    slug = re.sub(r"[^a-z0-9]+", "_", clean_title.lower()).strip("_")
-    if not slug:
-        return {"poster_url": None, "imdb_rating": None, "source": None}
-    url = f"https://v2.sg.media-imdb.com/suggestion/{slug[0]}/{slug}.json"
+    query = imdb_id or re.sub(r"[^a-z0-9]+", "_", clean_title.lower()).strip("_")
+    empty = {"poster_url": None, "imdb_rating": None, "source": None}
+    if not query:
+        return empty
+    url = f"https://v2.sg.media-imdb.com/suggestion/{query[0]}/{query}.json"
     try:
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=6)
         if not resp.ok:
-            return {"poster_url": None, "imdb_rating": None, "source": None}
-        items = resp.json().get("d") or []
+            return empty
         target_year = int(year) if year and year.isdigit() else None
-        best = None
-        best_score = -1
-        for it in items:
+        best, best_score = None, -1
+        for it in resp.json().get("d") or []:
             img = (it.get("i") or {}).get("imageUrl")
-            if not img or it.get("qid") not in ("movie", "tvMovie", "video", None):
+            if not img:
                 continue
-            if imdb_id and it.get("id") == imdb_id:
-                return {"poster_url": img, "imdb_rating": None, "source": "IMDb-Suggest"}
+            if imdb_id:
+                if it.get("id") == imdb_id:
+                    return {"poster_url": img, "imdb_rating": None, "source": "IMDb-Suggest"}
+                continue
+            if it.get("qid") not in ("movie", "tvMovie", "video", None):
+                continue
             if not is_title_match(it.get("l"), clean_title):
                 continue
             item_year = it.get("y")
@@ -141,16 +180,26 @@ def fetch_from_imdb_auto(clean_title, year, imdb_id=None):
                 continue
             score = 4 if (target_year is not None and item_year == target_year) else 1
             if score > best_score:
-                best_score = score
-                best = it
+                best, best_score = img, score
         if best:
-            return {"poster_url": best["i"]["imageUrl"], "imdb_rating": None, "source": "IMDb-Suggest"}
+            return {"poster_url": best, "imdb_rating": None, "source": "IMDb-Suggest"}
     except Exception:
         pass
-    return {"poster_url": None, "imdb_rating": None, "source": None}
+    return empty
 
 
-def fetch_from_tmdb(clean_title, year, api_key):
+def fetch_from_tmdb(clean_title, year, api_key, tmdb_id=None):
+    if tmdb_id:
+        try:
+            resp = requests.get(
+                f"https://api.themoviedb.org/3/movie/{tmdb_id}",
+                params={"api_key": api_key},
+                timeout=6,
+            )
+            path = resp.json().get("poster_path") if resp.ok else None
+            return f"{TMDB_IMG_BASE}{path}" if path else None
+        except Exception:
+            return None
     params = {"api_key": api_key, "query": clean_title, "include_adult": "false"}
     if year:
         params["year"] = year
@@ -194,14 +243,71 @@ def attach_imdb_ratings(items):
     return items
 
 
+@app.route("/login")
+@app.route("/login.html")
+def serve_login():
+    return send_from_directory(FRONTEND_DIR, "login.html")
+
+
+@app.route("/api/csrf-token")
+def get_csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(32)
+    return jsonify({"csrf_token": session["csrf_token"]})
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    ip = request.remote_addr or "unknown"
+    if is_rate_limited(ip):
+        return jsonify({"error": "Too many attempts. Wait 1 minute."}), 429
+
+    token = request.headers.get("X-CSRF-Token", "")
+    if not token or token != session.get("csrf_token"):
+        return jsonify({"error": "Invalid security token. Refresh the page."}), 403
+
+    payload = request.get_json(silent=True) or {}
+    username = str(payload.get("username", "")).strip()
+    password = str(payload.get("password", ""))
+
+    if not username or not password:
+        LOGIN_ATTEMPTS[ip].append(time.time())
+        return jsonify({"error": "Username and password are required."}), 400
+
+    if password_strength_score(password) < 2:
+        LOGIN_ATTEMPTS[ip].append(time.time())
+        return jsonify({"error": "Password is too weak. Use a Fair or Strong password."}), 400
+
+    if not DEMO_AUTH_MODE:
+        stored_hash = USERS_DB.get(username.lower())
+        if not stored_hash or not check_password_hash(stored_hash, password):
+            LOGIN_ATTEMPTS[ip].append(time.time())
+            return jsonify({"error": "Invalid credentials."}), 401
+
+    session["user"] = username
+    session["csrf_token"] = secrets.token_hex(32)
+    return jsonify({"ok": True, "user": username, "redirect": "/"})
+
+
+@app.route("/api/logout", methods=["POST"])
+def api_logout():
+    session.clear()
+    return jsonify({"ok": True, "redirect": "/login"})
+
+
 @app.route("/")
+@app.route("/index.html")
 def serve_index():
+    if "user" not in session:
+        return redirect("/login")
     return send_from_directory(FRONTEND_DIR, "index.html")
 
 
 @app.route("/duo")
 @app.route("/duo.html")
 def serve_duo():
+    if "user" not in session:
+        return redirect("/login")
     return send_from_directory(FRONTEND_DIR, "duo.html")
 
 
@@ -318,13 +424,22 @@ def get_poster():
     imdb_id = get_bundle_imdb_id(movie_id)
     poster_url, imdb_rating, source = None, None, None
 
+    tmdb_id = get_bundle_meta(movie_id).get("tmdb_id")
+    if tmdb_id and TMDB_API_KEY:
+        poster_url = fetch_from_tmdb(clean_title, year, TMDB_API_KEY, tmdb_id=tmdb_id)
+        source = "TMDB" if poster_url else None
+
     if OMDB_API_KEY:
         omdb_res = fetch_from_omdb(clean_title, year, OMDB_API_KEY, imdb_id=imdb_id)
-        poster_url, imdb_rating, source = omdb_res["poster_url"], omdb_res["imdb_rating"], omdb_res["source"]
-    if not poster_url and TMDB_API_KEY:
+        imdb_rating = omdb_res["imdb_rating"]
+        if not poster_url:
+            poster_url, source = omdb_res["poster_url"], omdb_res["source"]
+
+    if not poster_url and TMDB_API_KEY and not tmdb_id and not imdb_id:
         poster_url = fetch_from_tmdb(clean_title, year, TMDB_API_KEY)
         if poster_url:
             source = source or "TMDB"
+
     if not poster_url:
         imdb_res = fetch_from_imdb_auto(clean_title, year, imdb_id=imdb_id)
         poster_url = imdb_res["poster_url"]
