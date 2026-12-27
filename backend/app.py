@@ -82,9 +82,10 @@ def is_title_match(candidate_title, expected_title):
         return True
     cand_tokens = set(cand.split())
     exp_tokens = set(exp.split())
-    if not exp_tokens:
+    union = cand_tokens | exp_tokens
+    if not union:
         return False
-    return (len(cand_tokens & exp_tokens) / len(exp_tokens)) >= 0.7
+    return (len(cand_tokens & exp_tokens) / len(union)) >= 0.75
 
 
 def fetch_from_omdb(clean_title, year, api_key, imdb_id=None):
@@ -114,7 +115,7 @@ def fetch_from_omdb(clean_title, year, api_key, imdb_id=None):
     return {"poster_url": None, "imdb_rating": None, "source": None}
 
 
-def fetch_from_imdb_auto(clean_title, year):
+def fetch_from_imdb_auto(clean_title, year, imdb_id=None):
     slug = re.sub(r"[^a-z0-9]+", "_", clean_title.lower()).strip("_")
     if not slug:
         return {"poster_url": None, "imdb_rating": None, "source": None}
@@ -131,11 +132,14 @@ def fetch_from_imdb_auto(clean_title, year):
             img = (it.get("i") or {}).get("imageUrl")
             if not img or it.get("qid") not in ("movie", "tvMovie", "video", None):
                 continue
+            if imdb_id and it.get("id") == imdb_id:
+                return {"poster_url": img, "imdb_rating": None, "source": "IMDb-Suggest"}
             if not is_title_match(it.get("l"), clean_title):
                 continue
-            score = 1
-            if target_year is not None and it.get("y") == target_year:
-                score += 3
+            item_year = it.get("y")
+            if target_year is not None and item_year is not None and abs(int(item_year) - target_year) > 1:
+                continue
+            score = 4 if (target_year is not None and item_year == target_year) else 1
             if score > best_score:
                 best_score = score
                 best = it
@@ -322,7 +326,7 @@ def get_poster():
         if poster_url:
             source = source or "TMDB"
     if not poster_url:
-        imdb_res = fetch_from_imdb_auto(clean_title, year)
+        imdb_res = fetch_from_imdb_auto(clean_title, year, imdb_id=imdb_id)
         poster_url = imdb_res["poster_url"]
         if poster_url:
             source = source or imdb_res["source"]

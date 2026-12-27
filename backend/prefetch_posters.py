@@ -7,7 +7,7 @@ from explainability import load_recommender_artifacts
 
 BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 WEIGHTS_DIR = os.path.join(BASE_DIR, "weights")
-CACHE_PATH = os.path.join(BASE_DIR, "backend", "posters_cache.json")
+CACHE_PATH = os.path.join(BASE_DIR, "backend", "posters_cache_v2.json")
 
 TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "").strip()
 TMDB_IMG_BASE = "https://image.tmdb.org/t/p/w342"
@@ -37,12 +37,26 @@ def is_title_match(candidate_title, expected_title):
         return True
     cand_tokens = set(cand.split())
     exp_tokens = set(exp.split())
-    if not exp_tokens:
+    union = cand_tokens | exp_tokens
+    if not union:
         return False
-    return (len(cand_tokens & exp_tokens) / len(exp_tokens)) >= 0.7
+    return (len(cand_tokens & exp_tokens) / len(union)) >= 0.75
 
 
-def fetch_poster_url(raw_title, api_key):
+def fetch_poster_url(raw_title, api_key, tmdb_id=None):
+    if tmdb_id:
+        try:
+            resp = requests.get(
+                f"https://api.themoviedb.org/3/movie/{tmdb_id}",
+                params={"api_key": api_key},
+                timeout=6,
+            )
+            path = resp.json().get("poster_path") if resp.ok else None
+            if path:
+                return f"{TMDB_IMG_BASE}{path}"
+        except Exception:
+            pass
+
     clean_title, year = parse_title_and_year(raw_title)
     if not clean_title:
         return None
@@ -104,6 +118,7 @@ def main():
     for i, (mid, meta) in enumerate(movie_lookup.items(), start=1):
         meta = meta if isinstance(meta, dict) else {}
         title = str(meta.get("title", "") or "")
+        tmdb_id = meta.get("tmdb_id")
         _, year = parse_title_and_year(title)
         cache_key = f"{mid}:{year or ''}"
 
@@ -111,7 +126,7 @@ def main():
         if isinstance(existing, dict) and existing.get("poster_url"):
             continue
 
-        poster_url = fetch_poster_url(title, TMDB_API_KEY)
+        poster_url = fetch_poster_url(title, TMDB_API_KEY, tmdb_id=tmdb_id)
         if poster_url:
             legacy = cache.get(str(mid))
             prev_rating = legacy.get("imdb_rating") if isinstance(legacy, dict) else None
