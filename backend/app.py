@@ -27,9 +27,7 @@ app.config.update(
 )
 
 DEMO_AUTH_MODE = True
-USERS_DB = {
-    "ahmed": generate_password_hash("Reelix@2026"),
-}
+USERS_DB = {}
 LOGIN_ATTEMPTS = defaultdict(list)
 
 model, bundle, item_embeddings_norm, device, bundle_path = load_recommender_artifacts(WEIGHTS_DIR)
