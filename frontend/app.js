@@ -1,3 +1,5 @@
+const API_BASE = (window.REELIX_API_BASE || "").replace(/\/+$/, "");
+
 const categoryListEl = document.getElementById("category-list");
 const seedPresetsEl = document.getElementById("seed-presets");
 const newSessionBtn = document.getElementById("new-session-btn");
@@ -37,6 +39,10 @@ let currentCategory = "";
 let excludedMovieIds = new Set();
 let searchTimer = null;
 
+function apiUrl(path) {
+  return `${API_BASE}${path}`;
+}
+
 function showStatus(msg) {
   statusBannerEl.textContent = msg;
   statusBannerEl.classList.remove("hidden");
@@ -52,53 +58,78 @@ function updateExcludedUI() {
 }
 
 function escapeHtml(str) {
-  return String(str)
+  return String(str ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
 
-function formatMetaLine(ratingVal, yearText) {
-  const cleanRating = ratingVal ? `${escapeHtml(ratingVal)}/10` : "8.0/10";
-  return `<span class="tile-star">&#9733;</span> ${cleanRating}${yearText ? ` &bull; ${yearText}` : ""}`;
+function extractYear(title) {
+  const matches = Array.from(String(title || "").matchAll(/\((\d{4})\)/g));
+  return matches.length ? matches[matches.length - 1][1] : "";
+}
+
+function formatMetaLine(ratingVal, yearText, sourceText = "") {
+  const hasRating =
+    ratingVal !== null &&
+    ratingVal !== undefined &&
+    String(ratingVal).trim() !== "" &&
+    ratingVal !== "N/A";
+  const ratingPart = hasRating
+    ? `<span class="tile-star">&#9733;</span> ${escapeHtml(ratingVal)}/10${sourceText ? ` <span class="muted">(${escapeHtml(sourceText)})</span>` : ""}`
+    : `<span class="muted">No rating</span>`;
+  return `${ratingPart}${yearText ? ` &bull; ${escapeHtml(yearText)}` : ""}`;
+}
+
+function renderPosterFallback(boxEl, text = "No Poster Available") {
+  const rankBadge = boxEl.querySelector(".rank-pill");
+  const badgeHtml = rankBadge ? rankBadge.outerHTML : "";
+  boxEl.innerHTML = `${badgeHtml}<span class="poster-placeholder">${escapeHtml(text)}</span>`;
 }
 
 async function loadPosterAndRating(item, boxEl, ratingEl) {
   const movieId = item.movie_id;
   const title = item.title;
-  const initialRating = item.rating || "8.0";
-  const yearMatch = String(title || "").match(/\((\d{4})\)/);
-  const yearText = yearMatch ? yearMatch[1] : "";
+  const yearText = extractYear(title);
+  const initialRating = item.imdb_rating || item.rating || null;
+  const initialSource = item.rating_source || (item.imdb_rating ? "IMDb" : "MovieLens");
 
   if (ratingEl) {
-    ratingEl.innerHTML = formatMetaLine(initialRating, yearText);
+    ratingEl.innerHTML = formatMetaLine(initialRating, yearText, initialSource);
   }
 
   try {
-    const url = `/api/poster?movie_id=${encodeURIComponent(movieId)}&title=${encodeURIComponent(title)}`;
-    const res = await fetch(url);
+    const params = new URLSearchParams({
+      movie_id: String(movieId ?? ""),
+      title: String(title ?? ""),
+    });
+    const res = await fetch(apiUrl(`/api/poster?${params.toString()}`));
+    if (!res.ok) {
+      renderPosterFallback(boxEl);
+      return;
+    }
     const data = await res.json();
 
     const finalRating = data.imdb_rating || initialRating;
+    const finalSource = data.imdb_rating ? "IMDb" : initialSource;
     if (ratingEl) {
-      ratingEl.innerHTML = formatMetaLine(finalRating, yearText);
+      ratingEl.innerHTML = formatMetaLine(finalRating, yearText, finalSource);
     }
 
     if (data.poster_url) {
       const rankBadge = boxEl.querySelector(".rank-pill");
       const badgeHtml = rankBadge ? rankBadge.outerHTML : "";
       boxEl.innerHTML = `${badgeHtml}<img class="poster-img" src="${escapeHtml(data.poster_url)}" alt="${escapeHtml(title)}" loading="lazy" referrerpolicy="no-referrer" />`;
+      const imgEl = boxEl.querySelector("img.poster-img");
+      if (imgEl) {
+        imgEl.addEventListener("error", () => renderPosterFallback(boxEl), { once: true });
+      }
     } else {
-      const placeholder = boxEl.querySelector(".poster-placeholder");
-      if (placeholder) placeholder.textContent = "No Poster Available";
+      renderPosterFallback(boxEl);
     }
   } catch {
-    if (ratingEl) {
-      ratingEl.innerHTML = formatMetaLine(initialRating, yearText);
-    }
-    const placeholder = boxEl.querySelector(".poster-placeholder");
-    if (placeholder) placeholder.textContent = "No Poster Available";
+    renderPosterFallback(boxEl);
   }
 }
 
@@ -115,8 +146,9 @@ function createMovieTile(item, rankNumber) {
   tile.className = "movie-tile";
   tile.dataset.movieId = item.movie_id;
 
-  const yearMatch = String(item.title || "").match(/\((\d{4})\)/);
-  const yearText = yearMatch ? yearMatch[1] : "";
+  const yearText = extractYear(item.title);
+  const initialRating = item.imdb_rating || item.rating || null;
+  const initialSource = item.rating_source || (item.imdb_rating ? "IMDb" : "MovieLens");
 
   tile.innerHTML = `
     <div>
@@ -126,10 +158,10 @@ function createMovieTile(item, rankNumber) {
       </div>
       <div class="tile-body">
         <div class="tile-meta-line" data-meta-line>
-          ${formatMetaLine(item.rating || "8.0", yearText)}
+          ${formatMetaLine(initialRating, yearText, initialSource)}
         </div>
         <div class="tile-title">${escapeHtml(item.title)}</div>
-        <div class="tile-reason">${escapeHtml(item.reason)}</div>
+        <div class="tile-reason">${escapeHtml(item.reason || "")}</div>
       </div>
     </div>
     <div class="tile-body" style="padding-top: 0;">
@@ -184,11 +216,12 @@ function appendRecommendationBlock({ mode, seedMovieId, seedTitle, category, lea
   `;
 
   footer.querySelector("[data-copy-list]").addEventListener("click", async () => {
-    const titles = Array.from(row.querySelectorAll(".tile-title")).map((el, idx) => `${idx + 1}. ${el.textContent.trim()}`);
+    const titles = Array.from(row.querySelectorAll(".tile-title")).map(
+      (el, idx) => `${idx + 1}. ${el.textContent.trim()}`
+    );
     try {
       await navigator.clipboard.writeText(titles.join("\n"));
     } catch {
-      // Clipboard fallback ignored
     }
   });
 
@@ -223,7 +256,7 @@ async function fetchReplacementMovie(blockEl) {
         top_k: "1",
         excluded: Array.from(combinedExcluded).join(","),
       });
-      url = `/api/category?${params.toString()}`;
+      url = apiUrl(`/api/category?${params.toString()}`);
     } else {
       const seedId = blockEl.dataset.seedMovieId || currentSeedMovieId;
       const seedTitle = blockEl.dataset.seedTitle || currentSeedTitle;
@@ -234,7 +267,7 @@ async function fetchReplacementMovie(blockEl) {
         excluded: Array.from(combinedExcluded).join(","),
       });
       if (seedTitle) params.set("title", seedTitle);
-      url = `/api/recommend-by-movie?${params.toString()}`;
+      url = apiUrl(`/api/recommend-by-movie?${params.toString()}`);
     }
 
     const res = await fetch(url);
@@ -247,7 +280,6 @@ async function fetchReplacementMovie(blockEl) {
     rowEl.appendChild(newTile);
     reindexRow(rowEl);
   } catch {
-    // Ignore transient network errors
   }
 }
 
@@ -273,7 +305,7 @@ async function runCategoryRecommendation(categoryName, { showBubble = true } = {
   });
 
   try {
-    const res = await fetch(`/api/category?${params.toString()}`);
+    const res = await fetch(apiUrl(`/api/category?${params.toString()}`));
     const data = await res.json();
     if (!res.ok) {
       showStatus(data.error || `Could not load ${categoryName} movies.`);
@@ -309,7 +341,7 @@ async function runSeedRecommendation({ movieId = null, titleQuery = "", showBubb
   if (titleQuery) params.set("title", titleQuery);
 
   try {
-    const res = await fetch(`/api/recommend-by-movie?${params.toString()}`);
+    const res = await fetch(apiUrl(`/api/recommend-by-movie?${params.toString()}`));
     const data = await res.json();
     if (!res.ok) {
       showStatus(data.error || "Could not find matching recommendations.");
@@ -344,7 +376,7 @@ async function handleSearchInput(val) {
   }
 
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=7`);
+    const res = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(q)}&limit=7`));
     const data = await res.json();
     const results = data.results || [];
     if (!results.length) {

@@ -65,11 +65,16 @@ def _normalize_movie_lookup(bundle, movie_id_to_idx):
                     except (TypeError, ValueError):
                         rating_val = None
 
+                imdb_id = _first_present(v, ["imdb_id", "imdbId", "tconst"])
+                tmdb_id = _first_present(v, ["tmdb_id", "tmdbId"])
+
                 lookup[mid] = {
                     "title": str(title),
                     "genres": list(genres),
                     "dataset_rating": rating_val,
                     "rating_count": int(_first_present(v, ["rating_count"], default=0) or 0),
+                    "imdb_id": str(imdb_id).strip() if isinstance(imdb_id, str) and imdb_id.strip() else None,
+                    "tmdb_id": tmdb_id,
                 }
             else:
                 lookup[mid] = {
@@ -77,6 +82,8 @@ def _normalize_movie_lookup(bundle, movie_id_to_idx):
                     "genres": [],
                     "dataset_rating": rating_val,
                     "rating_count": 0,
+                    "imdb_id": None,
+                    "tmdb_id": None,
                 }
 
     for mid in movie_id_to_idx.keys():
@@ -87,6 +94,8 @@ def _normalize_movie_lookup(bundle, movie_id_to_idx):
                 "genres": [],
                 "dataset_rating": None,
                 "rating_count": 0,
+                "imdb_id": None,
+                "tmdb_id": None,
             }
 
     return lookup
@@ -101,9 +110,11 @@ def _title_tokens(title):
 
 def _fallback_rating_for_movie(mid, meta):
     if meta.get("dataset_rating") is not None:
-        return f"{float(meta['dataset_rating']):.1f}"
-    val = 6.8 + ((abs(int(mid)) * 37) % 22) / 10.0
-    return f"{min(9.2, val):.1f}"
+        val = float(meta["dataset_rating"])
+        if val <= 5.0:
+            val = val * 2.0
+        return f"{min(9.9, max(1.0, val)):.1f}"
+    return None
 
 
 def _extract_state_dict(ckpt):
@@ -431,7 +442,6 @@ class ExplainableRecommender:
             cand_tokens = _title_tokens(cand_title)
             title_bonus = 0.05 if (seed_tokens & cand_tokens) else 0.0
 
-            # Embedding similarity now leads over genre overlap
             blended_sim = 0.70 * emb_sim + 0.30 * genre_sim + title_bonus
             scored_candidates.append((blended_sim, emb_sim, cand_mid, cand_meta, list(cand_genres)))
 
@@ -455,5 +465,71 @@ class ExplainableRecommender:
                 "seed_movie": seed_title,
                 "similar_to_liked": [{"title": seed_title, "similarity": round(emb_sim, 2)}],
             })
+
+        return results
+
+    def recommend_for_pair(self, movie_id_a, movie_id_b, top_k=6, excluded=None):
+        movie_id_a = int(movie_id_a)
+        movie_id_b = int(movie_id_b)
+        if movie_id_a not in self.movie_id_to_idx or movie_id_b not in self.movie_id_to_idx:
+            return []
+
+        excluded_set = set(int(x) for x in (excluded or []))
+        excluded_set.update([movie_id_a, movie_id_b])
+
+        idx_a = self.movie_id_to_idx[movie_id_a]
+        idx_b = self.movie_id_to_idx[movie_id_b]
+
+        emb_a = self.item_embeddings_norm[idx_a]
+        emb_b = self.item_embeddings_norm[idx_b]
+
+        blend = emb_a + emb_b
+        norm = float(np.linalg.norm(blend))
+        if norm > 0.0:
+            blend = blend / norm
+
+        sim_a = np.clip(self.item_embeddings_norm @ emb_a, -1.0, 1.0)
+        sim_b = np.clip(self.item_embeddings_norm @ emb_b, -1.0, 1.0)
+        sim_blend = np.clip(self.item_embeddings_norm @ blend, -1.0, 1.0)
+
+        min_sim = np.minimum(sim_a, sim_b)
+        final_score = 0.6 * sim_blend + 0.4 * min_sim
+
+        meta_a = self.movie_lookup.get(movie_id_a, {})
+        meta_b = self.movie_lookup.get(movie_id_b, {})
+        genres_a = set(meta_a.get("genres", []))
+        genres_b = set(meta_b.get("genres", []))
+
+        order = np.argsort(-final_score)
+        results = []
+        for idx in order:
+            mid = int(self.idx_to_movie_id[int(idx)])
+            if mid in excluded_set:
+                continue
+            meta = self.movie_lookup.get(mid, {})
+            genres = list(meta.get("genres", []))
+            genre_set = set(genres)
+            shared_tags = []
+            if genre_set & genres_a:
+                shared_tags.append(next(iter(genre_set & genres_a)))
+            if genre_set & genres_b and next(iter(genre_set & genres_b)) not in shared_tags:
+                shared_tags.append(next(iter(genre_set & genres_b)))
+
+            reason = "Closest bridge between both picks"
+            if shared_tags:
+                reason += f" • {', '.join(shared_tags[:2])}"
+
+            results.append({
+                "movie_id": mid,
+                "title": meta.get("title", f"Movie #{mid}"),
+                "genres": genres,
+                "score": round(float(final_score[int(idx)]), 4),
+                "match_a": round(float(max(0.0, sim_a[int(idx)]) * 100.0), 1),
+                "match_b": round(float(max(0.0, sim_b[int(idx)]) * 100.0), 1),
+                "rating": _fallback_rating_for_movie(mid, meta),
+                "reason": reason,
+            })
+            if len(results) >= top_k:
+                break
 
         return results
